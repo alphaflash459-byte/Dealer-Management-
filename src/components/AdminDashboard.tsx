@@ -424,6 +424,7 @@ export default function AdminDashboard({ currentUser, users, setUsers, transacti
     stockExchanged: string;
     stockPromo: string;
     finalStock: string;
+    stockCount: string;
   }>>({});
 
   // Stock Order Admin States
@@ -3935,7 +3936,7 @@ const handleGeneralExport = async () => {
       
       if (exportDocType === 'warehouse') {
         title = 'របាយការណ៍ស្តុកឃ្លាំង';
-        headers = ['ល.រ', 'មុខទំនិញ', 'ស្តុកដើមគ្រា', 'ស្តុកចូល', 'ស្តុកឡើងឡាន', 'ស្តុកត្រឡប់', 'ចំនួនលក់', 'ដូរក្រវិល', 'ចំនួនថែម', 'ស្តុកសល់'];
+        headers = ['ល.រ', 'មុខទំនិញ', 'ស្តុកដើមគ្រា', 'ស្តុកចូល', 'ស្តុកឡើងឡាន', 'ស្តុកត្រឡប់', 'ចំនួនលក់', 'ដូរក្រវិល', 'ចំនួនថែម', 'ស្តុកសល់', 'ស្តុករាប់', 'បញ្ជាក់'];
         rows = orderedProducts.map((p, idx) => {
           const stats = getProductWarehouseStats(p);
           return [
@@ -3948,7 +3949,9 @@ const handleGeneralExport = async () => {
             stats.rangeStockSold || null,
             stats.rangeStockExchanged || null,
             stats.rangeStockPromo || null,
-            stats.finalStock || null
+            stats.finalStock || null,
+            stats.rangeStockCount,
+            stats.verifyDiff
           ];
         });
       } else if (exportDocType === 'stock_in') {
@@ -4117,10 +4120,12 @@ const handleGeneralExport = async () => {
                 ${rows.map(row => `<tr>${row.map((cell, cIdx) => {
                   let style = '';
                   let displayVal = (cell !== null && cell !== undefined && cell !== 'null' && cell !== 0 && cell !== '0') ? cell : '';
-                  if (exportDocType === 'stock_count' && (cIdx === 7 || cIdx === 8) && cell !== null && cell !== undefined && cell !== 'null') {
-                    displayVal = cell;
+                  if ((exportDocType === 'stock_count' && (cIdx === 7 || cIdx === 8)) || (exportDocType === 'warehouse' && (cIdx === 10 || cIdx === 11))) {
+                    if (cell !== null && cell !== undefined && cell !== 'null') {
+                      displayVal = cell;
+                    }
                   }
-                  if (exportDocType === 'stock_count' && cIdx === 8 && cell !== null && cell !== undefined && cell !== 'null') {
+                  if (((exportDocType === 'stock_count' && cIdx === 8) || (exportDocType === 'warehouse' && cIdx === 11)) && cell !== null && cell !== undefined && cell !== 'null') {
                     displayVal = cell;
                     const val = Number(cell);
                     if (val === 0) style = 'background-color: #C6EFCE; color: #006100; font-weight: bold;';
@@ -4153,7 +4158,7 @@ const handleGeneralExport = async () => {
       
       if (exportDocType === 'warehouse') {
         title = 'របាយការណ៍ស្តុកឃ្លាំង';
-        headers = ['ល.រ', 'មុខទំនិញ', 'ស្តុកដើមគ្រា', 'ស្តុកចូល', 'ស្តុកឡើងឡាន', 'ស្តុកត្រឡប់', 'ចំនួនលក់', 'ដូរក្រវិល', 'ចំនួនថែម', 'ស្តុកសល់'];
+        headers = ['ល.រ', 'មុខទំនិញ', 'ស្តុកដើមគ្រា', 'ស្តុកចូល', 'ស្តុកឡើងឡាន', 'ស្តុកត្រឡប់', 'ចំនួនលក់', 'ដូរក្រវិល', 'ចំនួនថែម', 'ស្តុកសល់', 'ស្តុករាប់', 'បញ្ជាក់'];
         rows = orderedProducts.map((p, idx) => {
           const stats = getProductWarehouseStats(p);
           return [
@@ -4166,7 +4171,9 @@ const handleGeneralExport = async () => {
             stats.rangeStockSold || null,
             stats.rangeStockExchanged || null,
             stats.rangeStockPromo || null,
-            stats.finalStock || null
+            stats.finalStock || null,
+            stats.rangeStockCount,
+            stats.verifyDiff
           ];
         });
       } else if (exportDocType === 'stock_in') {
@@ -4307,7 +4314,7 @@ const handleGeneralExport = async () => {
       const hRow = ws.addRow(headers); hRow.eachCell(c => formatExcelCellFont(c, 10, { bold: true }));
       rows.forEach(r => {
         const processedRow = r.map((c, idx) => {
-          if (exportDocType === 'stock_count' && (idx === 7 || idx === 8)) {
+          if ((exportDocType === 'stock_count' && (idx === 7 || idx === 8)) || (exportDocType === 'warehouse' && (idx === 10 || idx === 11))) {
             return (c !== null && c !== undefined && c !== 'null') ? c : '';
           }
           return (c !== null && c !== undefined && c !== 'null' && c !== 0 && c !== '0') ? c : '';
@@ -4315,9 +4322,10 @@ const handleGeneralExport = async () => {
         const rObj = ws.addRow(processedRow); rObj.eachCell((cell) => formatExcelCellFont(cell));
       });
       
-      if (exportDocType === 'stock_count') {
+      if (exportDocType === 'stock_count' || exportDocType === 'warehouse') {
+        const diffCol = exportDocType === 'warehouse' ? 'L' : 'I';
         ws.addConditionalFormatting({
-          ref: `I3:I${ws.rowCount}`,
+          ref: `${diffCol}3:${diffCol}${ws.rowCount}`,
           rules: [
             // @ts-ignore
             { type: 'cellIs', operator: 'equal', formulae: ['0'], style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFC6EFCE' } }, font: { color: { argb: 'FF006100' } } } },
@@ -4897,6 +4905,7 @@ const handleExportSelectedUserStockExcel = async (customProductsList?: {khmerNam
     let rollbackStockOut = 0;
     let rollbackStockReturn = 0;
     let countPreviousDay: number | null = null;
+    let rangeStockCount: number | null = null;
     let stockReturnPreviousDay = 0;
 
     const previousDayStr = getPreviousDayStr(filterTxStartDate);
@@ -4907,13 +4916,17 @@ const handleExportSelectedUserStockExcel = async (customProductsList?: {khmerNam
       if (!item || item.quantity === undefined || item.quantity === null || item.quantity === '') return;
 
       const qty = Number(item.quantity);
+      const matchStart = !filterTxStartDate || dateStr >= filterTxStartDate;
+      const matchEnd = !filterTxEndDate || dateStr <= filterTxEndDate;
+
       if (record.type === 'count') {
         if (previousDayStr && dateStr === previousDayStr) {
           countPreviousDay = (countPreviousDay || 0) + qty;
         }
+        if (matchStart && matchEnd) {
+          rangeStockCount = (rangeStockCount || 0) + qty;
+        }
       } else {
-        const matchStart = !filterTxStartDate || dateStr >= filterTxStartDate;
-        const matchEnd = !filterTxEndDate || dateStr <= filterTxEndDate;
         if (matchStart && matchEnd) {
           rangeStockIn += qty;
         }
@@ -4955,6 +4968,7 @@ const handleExportSelectedUserStockExcel = async (customProductsList?: {khmerNam
       : (currentStock - rollbackStockIn + rollbackStockOut - rollbackStockReturn);
     const effectiveStockReturn = previousDayStr ? stockReturnPreviousDay : rangeStockReturn;
     const finalStock = originalStock + rangeStockIn - rangeStockOut + effectiveStockReturn;
+    const verifyDiff = rangeStockCount !== null ? rangeStockCount - finalStock : null;
 
     return {
       currentStock,
@@ -4967,7 +4981,9 @@ const handleExportSelectedUserStockExcel = async (customProductsList?: {khmerNam
       rangeStockSold,
       rangeStockExchanged,
       rangeStockPromo,
-      finalStock
+      finalStock,
+      rangeStockCount,
+      verifyDiff
     };
   };
 
@@ -4983,7 +4999,8 @@ const handleExportSelectedUserStockExcel = async (customProductsList?: {khmerNam
         stockSold: String(stats.rangeStockSold),
         stockExchanged: String(stats.rangeStockExchanged),
         stockPromo: String(stats.rangeStockPromo),
-        finalStock: String(stats.finalStock)
+        finalStock: String(stats.finalStock),
+        stockCount: stats.rangeStockCount !== null ? String(stats.rangeStockCount) : ''
       };
     });
     setEditedWarehouseData(initialData);
@@ -5000,7 +5017,8 @@ const handleExportSelectedUserStockExcel = async (customProductsList?: {khmerNam
         stockSold: '0',
         stockExchanged: '0',
         stockPromo: '0',
-        finalStock: '0'
+        finalStock: '0',
+        stockCount: ''
       };
       const updated = { ...current, [field]: val };
 
@@ -5026,12 +5044,25 @@ const handleExportSelectedUserStockExcel = async (customProductsList?: {khmerNam
     setLoading(true);
     try {
       const previousDayStr = getPreviousDayStr(filterTxStartDate);
+      const countTargetDate = filterTxStartDate || filterTxEndDate || new Date().toISOString().split('T')[0];
+
       // Track any previous-day count document we create or reuse during this save batch
       let fallbackPrevCountDoc: any = previousDayStr
         ? warehouseStockIns.find((r: any) => r.type === 'count' && (r.date ? r.date.split('T')[0] : '') === previousDayStr) || null
         : null;
       let fallbackPrevCountDirty = false;
       let isNewFallbackPrevCountDoc = false;
+
+      // Track any in-range count document we create or reuse during this save batch
+      let fallbackRangeCountDoc: any = warehouseStockIns.find((r: any) => {
+        if (r.type !== 'count') return false;
+        const dateStr = r.date ? r.date.split('T')[0] : '';
+        const matchStart = !filterTxStartDate || dateStr >= filterTxStartDate;
+        const matchEnd = !filterTxEndDate || dateStr <= filterTxEndDate;
+        return matchStart && matchEnd;
+      }) || null;
+      let fallbackRangeCountDirty = false;
+      let isNewFallbackRangeCountDoc = false;
 
       for (const product of orderedProducts) {
         const edited = editedWarehouseData[product.name];
@@ -5266,6 +5297,80 @@ const handleExportSelectedUserStockExcel = async (customProductsList?: {khmerNam
             });
           }
         }
+        // 6. Stock Count (in-range) diff
+        const rawStockCount = edited.stockCount !== undefined ? edited.stockCount.trim() : '';
+        const hasEditedCount = rawStockCount !== '';
+        const parsedEditedCount = hasEditedCount ? Math.max(0, parseInt(rawStockCount) || 0) : null;
+
+        if (parsedEditedCount !== stats.rangeStockCount) {
+          const existingRangeCountRecord = warehouseStockIns.find((r: any) => {
+            if (r.type !== 'count') return false;
+            const dateStr = r.date ? r.date.split('T')[0] : '';
+            const matchStart = !filterTxStartDate || dateStr >= filterTxStartDate;
+            const matchEnd = !filterTxEndDate || dateStr <= filterTxEndDate;
+            if (!matchStart || !matchEnd) return false;
+            return r.items?.some((i: any) => isSameProduct(i.productName, product.name));
+          });
+
+          if (parsedEditedCount === null) {
+            if (existingRangeCountRecord) {
+              if (fallbackRangeCountDoc && fallbackRangeCountDoc.id === existingRangeCountRecord.id) {
+                fallbackRangeCountDoc = {
+                  ...fallbackRangeCountDoc,
+                  items: (fallbackRangeCountDoc.items || []).filter((i: any) => !isSameProduct(i.productName, product.name))
+                };
+                fallbackRangeCountDirty = true;
+              } else {
+                const updatedItems = (existingRangeCountRecord.items || []).filter((i: any) => !isSameProduct(i.productName, product.name));
+                if (updatedItems.length === 0) {
+                  await deleteDoc(doc(db, 'warehouse_stock_ins', existingRangeCountRecord.id));
+                } else {
+                  await updateDoc(doc(db, 'warehouse_stock_ins', existingRangeCountRecord.id), { items: updatedItems });
+                }
+              }
+            }
+          } else {
+            const diffCount = parsedEditedCount - (stats.rangeStockCount || 0);
+            if (existingRangeCountRecord) {
+              if (fallbackRangeCountDoc && fallbackRangeCountDoc.id === existingRangeCountRecord.id) {
+                const updatedItems = (fallbackRangeCountDoc.items || []).map((i: any) => {
+                  if (isSameProduct(i.productName, product.name)) {
+                    return { ...i, quantity: Math.max(0, (Number(i.quantity) || 0) + diffCount) };
+                  }
+                  return i;
+                });
+                fallbackRangeCountDoc = { ...fallbackRangeCountDoc, items: updatedItems };
+                fallbackRangeCountDirty = true;
+              } else {
+                const updatedItems = (existingRangeCountRecord.items || []).map((i: any) => {
+                  if (isSameProduct(i.productName, product.name)) {
+                    return { ...i, quantity: Math.max(0, (Number(i.quantity) || 0) + diffCount) };
+                  }
+                  return i;
+                });
+                await updateDoc(doc(db, 'warehouse_stock_ins', existingRangeCountRecord.id), { items: updatedItems });
+              }
+            } else {
+              if (!fallbackRangeCountDoc) {
+                fallbackRangeCountDoc = {
+                  id: `stock-in-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+                  type: 'count',
+                  date: countTargetDate,
+                  deliverer: currentUser.username || 'Admin',
+                  items: [{ productName: product.name, quantity: parsedEditedCount }],
+                  createdAt: new Date().toISOString()
+                };
+                isNewFallbackRangeCountDoc = true;
+              } else {
+                fallbackRangeCountDoc = {
+                  ...fallbackRangeCountDoc,
+                  items: [...(fallbackRangeCountDoc.items || []), { productName: product.name, quantity: parsedEditedCount }]
+                };
+              }
+              fallbackRangeCountDirty = true;
+            }
+          }
+        }
       }
 
       if (fallbackPrevCountDirty && fallbackPrevCountDoc) {
@@ -5277,6 +5382,18 @@ const handleExportSelectedUserStockExcel = async (customProductsList?: {khmerNam
           await deleteDoc(doc(db, 'warehouse_stock_ins', fallbackPrevCountDoc.id));
         } else {
           await updateDoc(doc(db, 'warehouse_stock_ins', fallbackPrevCountDoc.id), { items: fallbackPrevCountDoc.items });
+        }
+      }
+
+      if (fallbackRangeCountDirty && fallbackRangeCountDoc) {
+        if (isNewFallbackRangeCountDoc) {
+          if (fallbackRangeCountDoc.items.length > 0) {
+            await setDoc(doc(db, 'warehouse_stock_ins', fallbackRangeCountDoc.id), fallbackRangeCountDoc);
+          }
+        } else if (fallbackRangeCountDoc.items.length === 0) {
+          await deleteDoc(doc(db, 'warehouse_stock_ins', fallbackRangeCountDoc.id));
+        } else {
+          await updateDoc(doc(db, 'warehouse_stock_ins', fallbackRangeCountDoc.id), { items: fallbackRangeCountDoc.items });
         }
       }
 
@@ -6750,6 +6867,8 @@ const handleExportSelectedUserStockExcel = async (customProductsList?: {khmerNam
                   <th className="px-1 md:px-3 py-2 text-center font-bold text-amber-600 bg-amber-50/10">ដូរក្រវិល</th>
                   <th className="px-1 md:px-3 py-2 text-center font-bold text-orange-500 bg-orange-50/10">ចំនួនថែម</th>
                   <th className="px-1 md:px-3 py-2 text-center font-bold text-slate-700 bg-slate-50/50">ស្តុកសល់</th>
+                  <th className="px-1 md:px-3 py-2 text-center font-bold text-teal-600 bg-teal-50/20">ស្តុករាប់</th>
+                  <th className="px-1 md:px-3 py-2 text-center font-bold text-slate-600">បញ្ជាក់</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50 text-[10px] sm:text-[11px] md:text-xs">
@@ -6878,12 +6997,50 @@ const handleExportSelectedUserStockExcel = async (customProductsList?: {khmerNam
                           stats.finalStock.toLocaleString()
                         )}
                       </td>
+                      <td className="px-1 md:px-3 py-2 text-center text-teal-700 font-black bg-teal-50/10">
+                        {isEditingWarehouseStock ? (
+                          <input
+                            type="number"
+                            min="0"
+                            placeholder="-"
+                            className="w-12 sm:w-16 text-center border border-teal-200 bg-white rounded px-1 py-0.5 text-[10px] sm:text-xs font-black text-teal-700 focus:outline-none focus:border-teal-500"
+                            value={editedWarehouseData[product.name]?.stockCount ?? ''}
+                            onChange={(e) => handleWarehouseCellChange(product.name, 'stockCount', e.target.value)}
+                          />
+                        ) : (
+                          stats.rangeStockCount !== null ? stats.rangeStockCount.toLocaleString() : '-'
+                        )}
+                      </td>
+                      <td className="px-1 md:px-3 py-2 text-center">
+                        {(() => {
+                          const effectiveCount = isEditingWarehouseStock
+                            ? ((editedWarehouseData[product.name]?.stockCount ?? '').trim() !== ''
+                                ? parseInt(editedWarehouseData[product.name].stockCount) || 0
+                                : null)
+                            : stats.rangeStockCount;
+                          const effectiveFinal = isEditingWarehouseStock
+                            ? (parseInt(editedWarehouseData[product.name]?.finalStock ?? '') || 0)
+                            : stats.finalStock;
+                          const diff = effectiveCount !== null ? effectiveCount - effectiveFinal : null;
+
+                          if (diff === null) {
+                            return <span className="inline-block px-2 py-0.5 text-[10px] sm:text-xs font-black text-slate-400">-</span>;
+                          }
+                          if (diff === 0) {
+                            return <span className="inline-block px-2 py-0.5 text-[10px] sm:text-xs font-black bg-emerald-50 text-emerald-600 rounded-lg whitespace-nowrap">0</span>;
+                          }
+                          if (diff < 0) {
+                            return <span className="inline-block px-2 py-0.5 text-[10px] sm:text-xs font-black bg-rose-50 text-rose-600 rounded-lg whitespace-nowrap">{diff.toLocaleString()}</span>;
+                          }
+                          return <span className="inline-block px-2 py-0.5 text-[10px] sm:text-xs font-black bg-amber-50 text-amber-600 rounded-lg whitespace-nowrap">+{diff.toLocaleString()}</span>;
+                        })()}
+                      </td>
                     </tr>
                   );
                 })}
                 {products.length === 0 && (
                   <tr>
-                    <td colSpan={9} className="px-6 py-24 text-center text-slate-400 font-bold">
+                    <td colSpan={11} className="px-6 py-24 text-center text-slate-400 font-bold">
                       មិនទាន់មានទំនិញនៅក្នុងប្រព័ន្ធទេ
                     </td>
                   </tr>
