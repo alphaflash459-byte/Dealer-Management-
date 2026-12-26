@@ -413,6 +413,19 @@ export default function AdminDashboard({ currentUser, users, setUsers, transacti
   const [isEditingReport, setIsEditingReport] = useState(false);
   const [editedReportData, setEditedReportData] = useState<Record<string, { stockOut: string, stockSold: string, stockExchanged: string, stockPromo: string, stockReturn: string }>>({});
 
+  // Editable Warehouse Stock State
+  const [isEditingWarehouseStock, setIsEditingWarehouseStock] = useState(false);
+  const [editedWarehouseData, setEditedWarehouseData] = useState<Record<string, {
+    originalStock: string;
+    stockIn: string;
+    stockOut: string;
+    stockReturn: string;
+    stockSold: string;
+    stockExchanged: string;
+    stockPromo: string;
+    finalStock: string;
+  }>>({});
+
   // Stock Order Admin States
   const [isបង្កើតOrderModalOpen, setIsបង្កើតOrderModalOpen] = useState(false);
   const [orderUserId, setOrderUserId] = useState('admin');
@@ -3924,55 +3937,18 @@ const handleGeneralExport = async () => {
         title = 'របាយការណ៍ស្តុកឃ្លាំង';
         headers = ['ល.រ', 'មុខទំនិញ', 'ស្តុកដើមគ្រា', 'ស្តុកចូល', 'ស្តុកឡើងឡាន', 'ស្តុកត្រឡប់', 'ចំនួនលក់', 'ដូរក្រវិល', 'ចំនួនថែម', 'ស្តុកសល់'];
         rows = orderedProducts.map((p, idx) => {
-          const currentStock = p.warehouseStock || 0;
-          let rangeStockIn = 0, rangeStockOut = 0, rangeStockReturn = 0, rangeStockSold = 0, rangeStockExchanged = 0, rangeStockPromo = 0;
-          let rollbackStockIn = 0, rollbackStockOut = 0, rollbackStockReturn = 0;
-          
-          const productStockIns = warehouseStockIns.filter(r => r.type !== 'count');
-          productStockIns.forEach(r => {
-            const item = r.items.find((i) => isSameProduct(i.productName, p.name));
-            if (item) {
-              const dateStr = r.date ? r.date.split('T')[0] : '';
-              if ((!filterTxStartDate || dateStr >= filterTxStartDate) && (!filterTxEndDate || dateStr <= filterTxEndDate)) rangeStockIn += item.quantity;
-              if (!filterTxStartDate || dateStr >= filterTxStartDate) rollbackStockIn += item.quantity;
-            }
-          });
-
-          const productTxs = transactions.filter(t => isSameProduct(t.productName, p.name));
-          productTxs.forEach(t => {
-            const dateStr = t.date ? t.date.split('T')[0] : '';
-            const inRange = (!filterTxStartDate || dateStr >= filterTxStartDate) && (!filterTxEndDate || dateStr <= filterTxEndDate);
-              
-            if (t.type === 'Stock Out') {
-              if (inRange) rangeStockOut += t.quantity;
-              if (!filterTxStartDate || dateStr >= filterTxStartDate) rollbackStockOut += t.quantity;
-            } else if (t.type === 'Stock Return') {
-              if (inRange) rangeStockReturn += t.quantity;
-              if (!filterTxStartDate || dateStr >= filterTxStartDate) rollbackStockReturn += t.quantity;
-            } else if (t.type === 'Stock Sold') {
-              if (inRange) {
-                const soldOnly = t.soldQty !== undefined ? t.soldQty : Math.max(0, t.quantity - (t.promoQty || 0) - (t.exchangedQty || 0));
-                rangeStockSold += soldOnly;
-                rangeStockExchanged += t.exchangedQty || 0;
-                rangeStockPromo += t.promoQty || 0;
-              }
-            }
-          });
-
-          const openingStock = currentStock - rollbackStockIn + rollbackStockOut - rollbackStockReturn;
-          const closingStock = openingStock + rangeStockIn - rangeStockOut + rangeStockReturn;
-
+          const stats = getProductWarehouseStats(p);
           return [
             idx + 1,
             p.name,
-            openingStock || null,
-            rangeStockIn || null,
-            rangeStockOut || null,
-            rangeStockReturn || null,
-            rangeStockSold || null,
-            rangeStockExchanged || null,
-            rangeStockPromo || null,
-            closingStock || null
+            stats.originalStock || null,
+            stats.rangeStockIn || null,
+            stats.rangeStockOut || null,
+            stats.rangeStockReturn || null,
+            stats.rangeStockSold || null,
+            stats.rangeStockExchanged || null,
+            stats.rangeStockPromo || null,
+            stats.finalStock || null
           ];
         });
       } else if (exportDocType === 'stock_in') {
@@ -4179,55 +4155,18 @@ const handleGeneralExport = async () => {
         title = 'របាយការណ៍ស្តុកឃ្លាំង';
         headers = ['ល.រ', 'មុខទំនិញ', 'ស្តុកដើមគ្រា', 'ស្តុកចូល', 'ស្តុកឡើងឡាន', 'ស្តុកត្រឡប់', 'ចំនួនលក់', 'ដូរក្រវិល', 'ចំនួនថែម', 'ស្តុកសល់'];
         rows = orderedProducts.map((p, idx) => {
-          const currentStock = p.warehouseStock || 0;
-          let rangeStockIn = 0, rangeStockOut = 0, rangeStockReturn = 0, rangeStockSold = 0, rangeStockExchanged = 0, rangeStockPromo = 0;
-          let rollbackStockIn = 0, rollbackStockOut = 0, rollbackStockReturn = 0;
-          
-          const productStockIns = warehouseStockIns.filter(r => r.type !== 'count');
-          productStockIns.forEach(r => {
-            const item = r.items.find((i) => isSameProduct(i.productName, p.name));
-            if (item) {
-              const dateStr = r.date ? r.date.split('T')[0] : '';
-              if ((!filterTxStartDate || dateStr >= filterTxStartDate) && (!filterTxEndDate || dateStr <= filterTxEndDate)) rangeStockIn += item.quantity;
-              if (!filterTxStartDate || dateStr >= filterTxStartDate) rollbackStockIn += item.quantity;
-            }
-          });
-
-          const productTxs = transactions.filter(t => isSameProduct(t.productName, p.name));
-          productTxs.forEach(t => {
-            const dateStr = t.date ? t.date.split('T')[0] : '';
-            const inRange = (!filterTxStartDate || dateStr >= filterTxStartDate) && (!filterTxEndDate || dateStr <= filterTxEndDate);
-              
-            if (t.type === 'Stock Out') {
-              if (inRange) rangeStockOut += t.quantity;
-              if (!filterTxStartDate || dateStr >= filterTxStartDate) rollbackStockOut += t.quantity;
-            } else if (t.type === 'Stock Return') {
-              if (inRange) rangeStockReturn += t.quantity;
-              if (!filterTxStartDate || dateStr >= filterTxStartDate) rollbackStockReturn += t.quantity;
-            } else if (t.type === 'Stock Sold') {
-              if (inRange) {
-                const soldOnly = t.soldQty !== undefined ? t.soldQty : Math.max(0, t.quantity - (t.promoQty || 0) - (t.exchangedQty || 0));
-                rangeStockSold += soldOnly;
-                rangeStockExchanged += t.exchangedQty || 0;
-                rangeStockPromo += t.promoQty || 0;
-              }
-            }
-          });
-
-          const openingStock = currentStock - rollbackStockIn + rollbackStockOut - rollbackStockReturn;
-          const closingStock = openingStock + rangeStockIn - rangeStockOut + rangeStockReturn;
-
+          const stats = getProductWarehouseStats(p);
           return [
             idx + 1,
             p.name,
-            openingStock || null,
-            rangeStockIn || null,
-            rangeStockOut || null,
-            rangeStockReturn || null,
-            rangeStockSold || null,
-            rangeStockExchanged || null,
-            rangeStockPromo || null,
-            closingStock || null
+            stats.originalStock || null,
+            stats.rangeStockIn || null,
+            stats.rangeStockOut || null,
+            stats.rangeStockReturn || null,
+            stats.rangeStockSold || null,
+            stats.rangeStockExchanged || null,
+            stats.rangeStockPromo || null,
+            stats.finalStock || null
           ];
         });
       } else if (exportDocType === 'stock_in') {
@@ -4928,6 +4867,420 @@ const handleExportSelectedUserStockExcel = async (customProductsList?: {khmerNam
         }
       }
       setIsEditingReport(false);
+    } catch (e) {
+      console.error(e);
+      alert('មានបញ្ហាក្នុងការរក្សាទុកទិន្នន័យ');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const getPreviousDayStr = (dateStr: string): string => {
+    if (!dateStr) return '';
+    const d = new Date(dateStr + 'T00:00:00');
+    if (isNaN(d.getTime())) return '';
+    d.setDate(d.getDate() - 1);
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+
+  const getProductWarehouseStats = (product: Product) => {
+    let rangeStockIn = 0;
+    let rangeStockOut = 0;
+    let rangeStockReturn = 0;
+    let rangeStockSold = 0;
+    let rangeStockExchanged = 0;
+    let rangeStockPromo = 0;
+    let rollbackStockIn = 0;
+    let rollbackStockOut = 0;
+    let rollbackStockReturn = 0;
+    let countPreviousDay: number | null = null;
+    let stockReturnPreviousDay = 0;
+
+    const previousDayStr = getPreviousDayStr(filterTxStartDate);
+    
+    warehouseStockIns.forEach((record: any) => {
+      const dateStr = record.date ? record.date.split('T')[0] : '';
+      const item = record.items?.find((i: any) => isSameProduct(i.productName, product.name));
+      if (!item || item.quantity === undefined || item.quantity === null || item.quantity === '') return;
+
+      const qty = Number(item.quantity);
+      if (record.type === 'count') {
+        if (previousDayStr && dateStr === previousDayStr) {
+          countPreviousDay = (countPreviousDay || 0) + qty;
+        }
+      } else {
+        const matchStart = !filterTxStartDate || dateStr >= filterTxStartDate;
+        const matchEnd = !filterTxEndDate || dateStr <= filterTxEndDate;
+        if (matchStart && matchEnd) {
+          rangeStockIn += qty;
+        }
+        if (!filterTxStartDate || dateStr >= filterTxStartDate) {
+          rollbackStockIn += qty;
+        }
+      }
+    });
+    
+    transactions.forEach(t => {
+      if (isSameProduct(t.productName, product.name)) {
+        const dateStr = t.date ? t.date.split('T')[0] : '';
+        const matchStart = !filterTxStartDate || dateStr >= filterTxStartDate;
+        const matchEnd = !filterTxEndDate || dateStr <= filterTxEndDate;
+        
+        if (matchStart && matchEnd) {
+          if (t.type === 'Stock Out') rangeStockOut += t.quantity;
+          if (!previousDayStr && t.type === 'Stock Return') rangeStockReturn += t.quantity;
+          if (t.type === 'Stock Sold') { 
+              const soldOnly = (t as any).soldQty !== undefined ? (t as any).soldQty : Math.max(0, t.quantity - (t.promoQty || 0) - ((t as any).exchangedQty || 0));
+              rangeStockSold += soldOnly;
+              rangeStockPromo += (t.promoQty || 0);
+              rangeStockExchanged += ((t as any).exchangedQty || 0);
+          }
+        }
+        if (previousDayStr && t.type === 'Stock Return' && dateStr === previousDayStr) {
+          stockReturnPreviousDay += t.quantity;
+        }
+        if (!filterTxStartDate || dateStr >= filterTxStartDate) {
+          if (t.type === 'Stock Out') rollbackStockOut += t.quantity;
+          if (t.type === 'Stock Return') rollbackStockReturn += t.quantity;
+        }
+      }
+    });
+    
+    const currentStock = product.warehouseStock || 0;
+    const originalStock = previousDayStr
+      ? (countPreviousDay !== null ? countPreviousDay : 0)
+      : (currentStock - rollbackStockIn + rollbackStockOut - rollbackStockReturn);
+    const effectiveStockReturn = previousDayStr ? stockReturnPreviousDay : rangeStockReturn;
+    const finalStock = originalStock + rangeStockIn - rangeStockOut + effectiveStockReturn;
+
+    return {
+      currentStock,
+      originalStock,
+      hasPrevDayCount: countPreviousDay !== null,
+      previousDayStr,
+      rangeStockIn,
+      rangeStockOut,
+      rangeStockReturn: effectiveStockReturn,
+      rangeStockSold,
+      rangeStockExchanged,
+      rangeStockPromo,
+      finalStock
+    };
+  };
+
+  const handleStartEditingWarehouse = () => {
+    const initialData: Record<string, any> = {};
+    orderedProducts.forEach(product => {
+      const stats = getProductWarehouseStats(product);
+      initialData[product.name] = {
+        originalStock: String(stats.originalStock),
+        stockIn: String(stats.rangeStockIn),
+        stockOut: String(stats.rangeStockOut),
+        stockReturn: String(stats.rangeStockReturn),
+        stockSold: String(stats.rangeStockSold),
+        stockExchanged: String(stats.rangeStockExchanged),
+        stockPromo: String(stats.rangeStockPromo),
+        finalStock: String(stats.finalStock)
+      };
+    });
+    setEditedWarehouseData(initialData);
+    setIsEditingWarehouseStock(true);
+  };
+
+  const handleWarehouseCellChange = (productName: string, field: string, val: string) => {
+    setEditedWarehouseData(prev => {
+      const current = prev[productName] || {
+        originalStock: '0',
+        stockIn: '0',
+        stockOut: '0',
+        stockReturn: '0',
+        stockSold: '0',
+        stockExchanged: '0',
+        stockPromo: '0',
+        finalStock: '0'
+      };
+      const updated = { ...current, [field]: val };
+
+      if (field === 'finalStock') {
+        const finalVal = parseInt(val) || 0;
+        const sIn = parseInt(updated.stockIn) || 0;
+        const sOut = parseInt(updated.stockOut) || 0;
+        const sRet = parseInt(updated.stockReturn) || 0;
+        updated.originalStock = String(finalVal - sIn + sOut - sRet);
+      } else if (['originalStock', 'stockIn', 'stockOut', 'stockReturn'].includes(field)) {
+        const sOrig = parseInt(updated.originalStock) || 0;
+        const sIn = parseInt(updated.stockIn) || 0;
+        const sOut = parseInt(updated.stockOut) || 0;
+        const sRet = parseInt(updated.stockReturn) || 0;
+        updated.finalStock = String(sOrig + sIn - sOut + sRet);
+      }
+
+      return { ...prev, [productName]: updated };
+    });
+  };
+
+  const handleSaveWarehouseStock = async () => {
+    setLoading(true);
+    try {
+      const previousDayStr = getPreviousDayStr(filterTxStartDate);
+      // Track any previous-day count document we create or reuse during this save batch
+      let fallbackPrevCountDoc: any = previousDayStr
+        ? warehouseStockIns.find((r: any) => r.type === 'count' && (r.date ? r.date.split('T')[0] : '') === previousDayStr) || null
+        : null;
+      let fallbackPrevCountDirty = false;
+      let isNewFallbackPrevCountDoc = false;
+
+      for (const product of orderedProducts) {
+        const edited = editedWarehouseData[product.name];
+        if (!edited) continue;
+
+        const stats = getProductWarehouseStats(product);
+
+        const editedOrig = parseInt(edited.originalStock) || 0;
+        const editedIn = parseInt(edited.stockIn) || 0;
+        const editedOut = parseInt(edited.stockOut) || 0;
+        const editedReturn = parseInt(edited.stockReturn) || 0;
+        const editedSold = parseInt(edited.stockSold) || 0;
+        const editedExchanged = parseInt(edited.stockExchanged) || 0;
+        const editedPromo = parseInt(edited.stockPromo) || 0;
+
+        const diffOrig = editedOrig - stats.originalStock;
+        const diffIn = editedIn - stats.rangeStockIn;
+        const diffOut = editedOut - stats.rangeStockOut;
+        const diffReturn = editedReturn - stats.rangeStockReturn;
+        const diffSold = editedSold - stats.rangeStockSold;
+        const diffExchanged = editedExchanged - stats.rangeStockExchanged;
+        const diffPromo = editedPromo - stats.rangeStockPromo;
+
+        // 1. Stock In diff
+        if (diffIn !== 0) {
+          const inRecord = warehouseStockIns.find((r: any) => {
+            if (r.type === 'count') return false;
+            const dateStr = r.date ? r.date.split('T')[0] : '';
+            const matchStart = !filterTxStartDate || dateStr >= filterTxStartDate;
+            const matchEnd = !filterTxEndDate || dateStr <= filterTxEndDate;
+            if (!matchStart || !matchEnd) return false;
+            return r.items?.some((i: any) => isSameProduct(i.productName, product.name));
+          });
+
+          if (inRecord) {
+            const updatedItems = inRecord.items.map((i: any) => {
+              if (isSameProduct(i.productName, product.name)) {
+                return { ...i, quantity: Math.max(0, (Number(i.quantity) || 0) + diffIn) };
+              }
+              return i;
+            }).filter((i: any) => i.quantity > 0);
+
+            if (updatedItems.length === 0) {
+              await deleteDoc(doc(db, 'warehouse_stock_ins', inRecord.id));
+            } else {
+              await updateDoc(doc(db, 'warehouse_stock_ins', inRecord.id), { items: updatedItems });
+            }
+          } else if (diffIn > 0) {
+            const newRecord = {
+              id: `stock-in-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+              type: 'in',
+              date: filterTxStartDate || new Date().toISOString().split('T')[0],
+              deliverer: currentUser.username || 'Admin',
+              items: [{ productName: product.name, quantity: diffIn }],
+              createdAt: new Date().toISOString()
+            };
+            await setDoc(doc(db, 'warehouse_stock_ins', newRecord.id), newRecord);
+          }
+          await updateDoc(doc(db, 'products', product.id), { warehouseStock: increment(diffIn) });
+        }
+
+        // 2. Stock Out diff
+        if (diffOut !== 0) {
+          const existingOut = transactions.find(t => {
+            if (t.type !== 'Stock Out' || !isSameProduct(t.productName, product.name)) return false;
+            const dateStr = t.date ? t.date.split('T')[0] : '';
+            const matchStart = !filterTxStartDate || dateStr >= filterTxStartDate;
+            const matchEnd = !filterTxEndDate || dateStr <= filterTxEndDate;
+            return matchStart && matchEnd;
+          });
+
+          if (existingOut) {
+            const newQty = existingOut.quantity + diffOut;
+            if (newQty <= 0) {
+              await deleteDoc(doc(db, 'transactions', existingOut.id));
+            } else {
+              await updateDoc(doc(db, 'transactions', existingOut.id), { quantity: newQty });
+            }
+          } else if (diffOut > 0) {
+            const newTx = {
+              id: `tx-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
+              userId: currentUser.id,
+              type: 'Stock Out',
+              productName: product.name,
+              quantity: diffOut,
+              date: filterTxStartDate ? `${filterTxStartDate}T12:00:00.000Z` : new Date().toISOString(),
+              createdBy: currentUser.username
+            };
+            await setDoc(doc(db, 'transactions', newTx.id), newTx);
+          }
+          await updateDoc(doc(db, 'products', product.id), { warehouseStock: increment(-diffOut) });
+        }
+
+        // 3. Stock Return diff (uses previous day when filterTxStartDate is selected)
+        if (diffReturn !== 0) {
+          const existingReturn = transactions.find(t => {
+            if (t.type !== 'Stock Return' || !isSameProduct(t.productName, product.name)) return false;
+            const dateStr = t.date ? t.date.split('T')[0] : '';
+            if (previousDayStr) {
+              return dateStr === previousDayStr;
+            }
+            const matchStart = !filterTxStartDate || dateStr >= filterTxStartDate;
+            const matchEnd = !filterTxEndDate || dateStr <= filterTxEndDate;
+            return matchStart && matchEnd;
+          });
+
+          if (existingReturn) {
+            const newQty = existingReturn.quantity + diffReturn;
+            if (newQty <= 0) {
+              await deleteDoc(doc(db, 'transactions', existingReturn.id));
+            } else {
+              await updateDoc(doc(db, 'transactions', existingReturn.id), { quantity: newQty });
+            }
+          } else if (diffReturn > 0) {
+            const newTx = {
+              id: `tx-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
+              userId: currentUser.id,
+              type: 'Stock Return',
+              productName: product.name,
+              quantity: diffReturn,
+              date: previousDayStr
+                ? `${previousDayStr}T12:00:00.000Z`
+                : (filterTxStartDate ? `${filterTxStartDate}T12:00:00.000Z` : new Date().toISOString()),
+              createdBy: currentUser.username
+            };
+            await setDoc(doc(db, 'transactions', newTx.id), newTx);
+          }
+          await updateDoc(doc(db, 'products', product.id), { warehouseStock: increment(diffReturn) });
+        }
+
+        // 4. Stock Sold / Exchanged / Promo diff
+        if (diffSold !== 0 || diffExchanged !== 0 || diffPromo !== 0) {
+          const existingSold = transactions.find(t => {
+            if (t.type !== 'Stock Sold' || !isSameProduct(t.productName, product.name)) return false;
+            const dateStr = t.date ? t.date.split('T')[0] : '';
+            const matchStart = !filterTxStartDate || dateStr >= filterTxStartDate;
+            const matchEnd = !filterTxEndDate || dateStr <= filterTxEndDate;
+            return matchStart && matchEnd;
+          });
+
+          if (existingSold) {
+            const curSold = existingSold.soldQty !== undefined ? existingSold.soldQty : Math.max(0, existingSold.quantity - (existingSold.promoQty || 0) - ((existingSold as any).exchangedQty || 0));
+            const newSold = Math.max(0, curSold + diffSold);
+            const newEx = Math.max(0, ((existingSold as any).exchangedQty || 0) + diffExchanged);
+            const newPro = Math.max(0, (existingSold.promoQty || 0) + diffPromo);
+            const newTot = newSold + newEx + newPro;
+
+            if (newTot <= 0) {
+              await deleteDoc(doc(db, 'transactions', existingSold.id));
+            } else {
+              await updateDoc(doc(db, 'transactions', existingSold.id), {
+                quantity: newTot,
+                soldQty: newSold > 0 ? newSold : deleteField(),
+                exchangedQty: newEx > 0 ? newEx : deleteField(),
+                promoQty: newPro > 0 ? newPro : deleteField()
+              });
+            }
+          } else if (diffSold > 0 || diffExchanged > 0 || diffPromo > 0) {
+            const newTx: any = {
+              id: `tx-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
+              userId: currentUser.id,
+              type: 'Stock Sold',
+              productName: product.name,
+              quantity: diffSold + diffExchanged + diffPromo,
+              soldQty: diffSold > 0 ? diffSold : undefined,
+              exchangedQty: diffExchanged > 0 ? diffExchanged : undefined,
+              promoQty: diffPromo > 0 ? diffPromo : undefined,
+              date: filterTxStartDate ? `${filterTxStartDate}T12:00:00.000Z` : new Date().toISOString(),
+              createdBy: currentUser.username,
+              price: product.price || 0
+            };
+            Object.keys(newTx).forEach(key => newTx[key] === undefined && delete newTx[key]);
+            await setDoc(doc(db, 'transactions', newTx.id), newTx);
+          }
+        }
+
+        // 5. Original Stock diff (writes to previous day's stock count record when filterTxStartDate is selected)
+        if (diffOrig !== 0) {
+          if (previousDayStr) {
+            const existingCountRecord = warehouseStockIns.find((r: any) => {
+              if (r.type !== 'count') return false;
+              const dateStr = r.date ? r.date.split('T')[0] : '';
+              if (dateStr !== previousDayStr) return false;
+              return r.items?.some((i: any) => isSameProduct(i.productName, product.name));
+            });
+
+            if (existingCountRecord) {
+              if (fallbackPrevCountDoc && fallbackPrevCountDoc.id === existingCountRecord.id) {
+                const updatedItems = fallbackPrevCountDoc.items.map((i: any) => {
+                  if (isSameProduct(i.productName, product.name)) {
+                    return { ...i, quantity: Math.max(0, (Number(i.quantity) || 0) + diffOrig) };
+                  }
+                  return i;
+                }).filter((i: any) => i.quantity > 0);
+                fallbackPrevCountDoc = { ...fallbackPrevCountDoc, items: updatedItems };
+                fallbackPrevCountDirty = true;
+              } else {
+                const updatedItems = existingCountRecord.items.map((i: any) => {
+                  if (isSameProduct(i.productName, product.name)) {
+                    return { ...i, quantity: Math.max(0, (Number(i.quantity) || 0) + diffOrig) };
+                  }
+                  return i;
+                }).filter((i: any) => i.quantity > 0);
+                if (updatedItems.length === 0) {
+                  await deleteDoc(doc(db, 'warehouse_stock_ins', existingCountRecord.id));
+                } else {
+                  await updateDoc(doc(db, 'warehouse_stock_ins', existingCountRecord.id), { items: updatedItems });
+                }
+              }
+            } else if (diffOrig > 0) {
+              if (!fallbackPrevCountDoc) {
+                fallbackPrevCountDoc = {
+                  id: `stock-in-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+                  type: 'count',
+                  date: previousDayStr,
+                  deliverer: currentUser.username || 'Admin',
+                  items: [{ productName: product.name, quantity: diffOrig }],
+                  createdAt: `${previousDayStr}T12:00:00.000Z`
+                };
+                isNewFallbackPrevCountDoc = true;
+              } else {
+                fallbackPrevCountDoc = {
+                  ...fallbackPrevCountDoc,
+                  items: [...(fallbackPrevCountDoc.items || []), { productName: product.name, quantity: diffOrig }]
+                };
+              }
+              fallbackPrevCountDirty = true;
+            }
+          } else {
+            await updateDoc(doc(db, 'products', product.id), {
+              warehouseStock: increment(diffOrig)
+            });
+          }
+        }
+      }
+
+      if (fallbackPrevCountDirty && fallbackPrevCountDoc) {
+        if (isNewFallbackPrevCountDoc) {
+          if (fallbackPrevCountDoc.items.length > 0) {
+            await setDoc(doc(db, 'warehouse_stock_ins', fallbackPrevCountDoc.id), fallbackPrevCountDoc);
+          }
+        } else if (fallbackPrevCountDoc.items.length === 0) {
+          await deleteDoc(doc(db, 'warehouse_stock_ins', fallbackPrevCountDoc.id));
+        } else {
+          await updateDoc(doc(db, 'warehouse_stock_ins', fallbackPrevCountDoc.id), { items: fallbackPrevCountDoc.items });
+        }
+      }
+
+      setIsEditingWarehouseStock(false);
     } catch (e) {
       console.error(e);
       alert('មានបញ្ហាក្នុងការរក្សាទុកទិន្នន័យ');
@@ -6236,7 +6589,46 @@ const handleExportSelectedUserStockExcel = async (customProductsList?: {khmerNam
           
           {/* Header */}
           <div className="mb-3 border-b border-slate-100 pb-2 shrink-0">
-            <div className="grid grid-cols-4 sm:grid-cols-5 gap-1.5 sm:gap-2 w-full">
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 sm:gap-2 w-full">
+              {!isEditingWarehouseStock ? (
+                <button
+                  type="button"
+                  onClick={handleStartEditingWarehouse}
+                  className="flex-1 flex justify-center items-center space-x-1 bg-blue-500 hover:bg-blue-600 text-white text-[10px] sm:text-xs font-black px-1 sm:px-3 py-2 rounded-xl shadow-md shadow-blue-500/20 active:scale-95 transition cursor-pointer whitespace-nowrap"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3 sm:h-4 sm:w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                  </svg>
+                  <span>កែប្រែ</span>
+                </button>
+              ) : (
+                <div className="col-span-1 grid grid-cols-2 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingWarehouseStock(false)}
+                    className="flex justify-center items-center space-x-1 bg-slate-200 hover:bg-slate-300 text-slate-700 text-[10px] sm:text-xs font-bold px-1 py-2 rounded-xl active:scale-95 transition cursor-pointer whitespace-nowrap"
+                  >
+                    <span>បោះបង់</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={handleSaveWarehouseStock}
+                    className="flex justify-center items-center space-x-1 bg-emerald-500 hover:bg-emerald-600 text-white text-[10px] sm:text-xs font-bold px-1 py-2 rounded-xl shadow-md shadow-emerald-500/20 active:scale-95 transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  >
+                    {loading ? (
+                      <span>...</span>
+                    ) : (
+                      <>
+                        <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                        </svg>
+                        <span>រក្សាទុក</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
               <button
                 type="button"
                 onClick={() => setIsStockInHistoryOpen(true)}
@@ -6326,10 +6718,34 @@ const handleExportSelectedUserStockExcel = async (customProductsList?: {khmerNam
               <thead className="sticky top-0 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.02)] z-10">
                 <tr className="text-slate-400 text-[9px] sm:text-[10px] md:text-[11px] uppercase font-bold tracking-wider border-b border-slate-100">
                   <th className="px-1 md:px-3 py-2 text-left font-bold text-slate-500">ឈ្មោះទំនិញ</th>
-                  <th className="px-1 md:px-3 py-2 text-center font-bold text-slate-500">ស្តុកដើមគ្រា</th>
+                  <th className="px-1 md:px-3 py-2 text-center font-bold text-slate-500">
+                    <div>ស្តុកដើមគ្រា</div>
+                    {filterTxStartDate && (
+                      <div className="text-[8px] sm:text-[9px] font-medium text-emerald-600 normal-case">
+                        រាប់ {(() => {
+                          const prev = getPreviousDayStr(filterTxStartDate);
+                          if (!prev) return '';
+                          const [, m, d] = prev.split('-');
+                          return `${d}/${m}`;
+                        })()}
+                      </div>
+                    )}
+                  </th>
                   <th className="px-1 md:px-3 py-2 text-center font-bold text-sky-600 bg-sky-50/10">ស្តុកចូល</th>
                   <th className="px-1 md:px-3 py-2 text-center font-bold text-rose-600 bg-rose-50/10">ស្តុកឡើងឡាន</th>
-                  <th className="px-1 md:px-3 py-2 text-center font-bold text-indigo-600 bg-indigo-50/10">ស្តុកត្រឡប់</th>
+                  <th className="px-1 md:px-3 py-2 text-center font-bold text-indigo-600 bg-indigo-50/10">
+                    <div>ស្តុកត្រឡប់</div>
+                    {filterTxStartDate && (
+                      <div className="text-[8px] sm:text-[9px] font-medium text-indigo-500 normal-case">
+                        ថ្ងៃ {(() => {
+                          const prev = getPreviousDayStr(filterTxStartDate);
+                          if (!prev) return '';
+                          const [, m, d] = prev.split('-');
+                          return `${d}/${m}`;
+                        })()}
+                      </div>
+                    )}
+                  </th>
                   <th className="px-1 md:px-3 py-2 text-center font-bold text-emerald-600 bg-emerald-50/10">ចំនួនលក់</th>
                   <th className="px-1 md:px-3 py-2 text-center font-bold text-amber-600 bg-amber-50/10">ដូរក្រវិល</th>
                   <th className="px-1 md:px-3 py-2 text-center font-bold text-orange-500 bg-orange-50/10">ចំនួនថែម</th>
@@ -6338,73 +6754,130 @@ const handleExportSelectedUserStockExcel = async (customProductsList?: {khmerNam
               </thead>
               <tbody className="divide-y divide-slate-50 text-[10px] sm:text-[11px] md:text-xs">
                 {orderedProducts.map(product => {
-                  let rangeStockIn = 0;
-                  let rangeStockOut = 0;
-                  let rangeStockReturn = 0;
-                  let rangeStockSold = 0;
-                  let rangeStockExchanged = 0;
-                  let rangeStockPromo = 0;
-                  let rollbackStockIn = 0;
-                  let rollbackStockOut = 0;
-                  let rollbackStockReturn = 0;
-                  
-                  warehouseStockIns.filter(r => r.type !== 'count').forEach((record: any) => {
-                    const dateStr = record.date ? record.date.split('T')[0] : '';
-                    const item = record.items?.find((i: any) => isSameProduct(i.productName, product.name));
-                    if (item && item.quantity) {
-                      const qty = Number(item.quantity);
-                      const matchStart = !filterTxStartDate || dateStr >= filterTxStartDate;
-                      const matchEnd = !filterTxEndDate || dateStr <= filterTxEndDate;
-                      if (matchStart && matchEnd) {
-                        rangeStockIn += qty;
-                      }
-                      if (!filterTxStartDate || dateStr >= filterTxStartDate) {
-                        rollbackStockIn += qty;
-                      }
-                    }
-                  });
-                  
-                  transactions.forEach(t => {
-                    if (isSameProduct(t.productName, product.name)) {
-                      const dateStr = t.date ? t.date.split('T')[0] : '';
-                      const matchStart = !filterTxStartDate || dateStr >= filterTxStartDate;
-                      const matchEnd = !filterTxEndDate || dateStr <= filterTxEndDate;
-                      
-                      if (matchStart && matchEnd) {
-                        if (t.type === 'Stock Out') rangeStockOut += t.quantity;
-                        if (t.type === 'Stock Return') rangeStockReturn += t.quantity;
-                        if (t.type === 'Stock Sold') { 
-                           const soldOnly = (t as any).soldQty !== undefined ? (t as any).soldQty : Math.max(0, t.quantity - (t.promoQty || 0) - ((t as any).exchangedQty || 0));
-                           rangeStockSold += soldOnly;
-                           rangeStockPromo += (t.promoQty || 0);
-                           rangeStockExchanged += (t.exchangedQty || 0);
-                        }
-                      }
-                      if (!filterTxStartDate || dateStr >= filterTxStartDate) {
-                        if (t.type === 'Stock Out') rollbackStockOut += t.quantity;
-                        if (t.type === 'Stock Return') rollbackStockReturn += t.quantity;
-                      }
-                    }
-                  });
-                  
-                  const currentStock = product.warehouseStock || 0;
-                  const originalStock = currentStock - rollbackStockIn + rollbackStockOut - rollbackStockReturn;
-                  const finalStock = originalStock + rangeStockIn - rangeStockOut + rangeStockReturn;
+                  const stats = getProductWarehouseStats(product);
 
                   return (
                     <tr 
                       key={product.id} 
                       className="hover:bg-slate-50/50 transition-colors"
                     >
-                      <td className="px-1 md:px-3 py-2 font-bold text-slate-800">{product.name}</td>
-                      <td className="px-1 md:px-3 py-2 text-center text-slate-600 font-medium">{originalStock.toLocaleString()}</td>
-                      <td className="px-1 md:px-3 py-2 text-center text-sky-600 font-bold bg-sky-50/5">{rangeStockIn > 0 ? rangeStockIn.toLocaleString() : '-'}</td>
-                      <td className="px-1 md:px-3 py-2 text-center text-rose-600 font-bold bg-rose-50/5">{rangeStockOut > 0 ? rangeStockOut.toLocaleString() : '-'}</td>
-                      <td className="px-1 md:px-3 py-2 text-center text-indigo-600 font-bold bg-indigo-50/5">{rangeStockReturn > 0 ? rangeStockReturn.toLocaleString() : '-'}</td>
-                      <td className="px-1 md:px-3 py-2 text-center text-emerald-600 font-bold bg-emerald-50/5">{rangeStockSold > 0 ? rangeStockSold.toLocaleString() : '-'}</td>
-                      <td className="px-1 md:px-3 py-2 text-center text-amber-600 font-bold bg-amber-50/5">{rangeStockExchanged > 0 ? rangeStockExchanged.toLocaleString() : '-'}</td>
-                      <td className="px-1 md:px-3 py-2 text-center text-orange-500 font-bold bg-orange-50/5">{rangeStockPromo > 0 ? rangeStockPromo.toLocaleString() : '-'}</td>
-                      <td className="px-1 md:px-3 py-2 text-center text-slate-800 font-black bg-slate-50/50">{finalStock.toLocaleString()}</td>
+                      <td className="px-1 md:px-3 py-2 font-bold text-slate-800">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="truncate">{product.name}</span>
+                          {!isEditingWarehouseStock && (
+                            <button
+                              type="button"
+                              title="កែប្រែស្តុកឃ្លាំងទំនិញនេះ"
+                              onClick={() => {
+                                setProductToកែប្រែWarehouseStock(product);
+                                setកែប្រែWarehouseStockVal(String(product.warehouseStock || 0));
+                                setIsកែប្រែWarehouseStockModalOpen(true);
+                              }}
+                              className="p-1 text-slate-300 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition shrink-0 cursor-pointer"
+                            >
+                              <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3 sm:h-3.5 sm:w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                              </svg>
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-1 md:px-3 py-2 text-center text-slate-600 font-medium">
+                        {isEditingWarehouseStock ? (
+                          <input
+                            type="number"
+                            className="w-12 sm:w-16 text-center border border-slate-200 rounded px-1 py-0.5 text-[10px] sm:text-xs font-bold text-slate-700 focus:outline-none focus:border-slate-400 bg-white"
+                            value={editedWarehouseData[product.name]?.originalStock ?? ''}
+                            onChange={(e) => handleWarehouseCellChange(product.name, 'originalStock', e.target.value)}
+                          />
+                        ) : (
+                          stats.originalStock.toLocaleString()
+                        )}
+                      </td>
+                      <td className="px-1 md:px-3 py-2 text-center text-sky-600 font-bold bg-sky-50/5">
+                        {isEditingWarehouseStock ? (
+                          <input
+                            type="number"
+                            className="w-12 sm:w-16 text-center border border-sky-200 bg-white rounded px-1 py-0.5 text-[10px] sm:text-xs font-bold text-sky-700 focus:outline-none focus:border-sky-400"
+                            value={editedWarehouseData[product.name]?.stockIn ?? ''}
+                            onChange={(e) => handleWarehouseCellChange(product.name, 'stockIn', e.target.value)}
+                          />
+                        ) : (
+                          stats.rangeStockIn > 0 ? stats.rangeStockIn.toLocaleString() : '-'
+                        )}
+                      </td>
+                      <td className="px-1 md:px-3 py-2 text-center text-rose-600 font-bold bg-rose-50/5">
+                        {isEditingWarehouseStock ? (
+                          <input
+                            type="number"
+                            className="w-12 sm:w-16 text-center border border-rose-200 bg-white rounded px-1 py-0.5 text-[10px] sm:text-xs font-bold text-rose-700 focus:outline-none focus:border-rose-400"
+                            value={editedWarehouseData[product.name]?.stockOut ?? ''}
+                            onChange={(e) => handleWarehouseCellChange(product.name, 'stockOut', e.target.value)}
+                          />
+                        ) : (
+                          stats.rangeStockOut > 0 ? stats.rangeStockOut.toLocaleString() : '-'
+                        )}
+                      </td>
+                      <td className="px-1 md:px-3 py-2 text-center text-indigo-600 font-bold bg-indigo-50/5">
+                        {isEditingWarehouseStock ? (
+                          <input
+                            type="number"
+                            className="w-12 sm:w-16 text-center border border-indigo-200 bg-white rounded px-1 py-0.5 text-[10px] sm:text-xs font-bold text-indigo-700 focus:outline-none focus:border-indigo-400"
+                            value={editedWarehouseData[product.name]?.stockReturn ?? ''}
+                            onChange={(e) => handleWarehouseCellChange(product.name, 'stockReturn', e.target.value)}
+                          />
+                        ) : (
+                          stats.rangeStockReturn > 0 ? stats.rangeStockReturn.toLocaleString() : '-'
+                        )}
+                      </td>
+                      <td className="px-1 md:px-3 py-2 text-center text-emerald-600 font-bold bg-emerald-50/5">
+                        {isEditingWarehouseStock ? (
+                          <input
+                            type="number"
+                            className="w-12 sm:w-16 text-center border border-emerald-200 bg-white rounded px-1 py-0.5 text-[10px] sm:text-xs font-bold text-emerald-700 focus:outline-none focus:border-emerald-400"
+                            value={editedWarehouseData[product.name]?.stockSold ?? ''}
+                            onChange={(e) => handleWarehouseCellChange(product.name, 'stockSold', e.target.value)}
+                          />
+                        ) : (
+                          stats.rangeStockSold > 0 ? stats.rangeStockSold.toLocaleString() : '-'
+                        )}
+                      </td>
+                      <td className="px-1 md:px-3 py-2 text-center text-amber-600 font-bold bg-amber-50/5">
+                        {isEditingWarehouseStock ? (
+                          <input
+                            type="number"
+                            className="w-12 sm:w-16 text-center border border-amber-200 bg-white rounded px-1 py-0.5 text-[10px] sm:text-xs font-bold text-amber-700 focus:outline-none focus:border-amber-400"
+                            value={editedWarehouseData[product.name]?.stockExchanged ?? ''}
+                            onChange={(e) => handleWarehouseCellChange(product.name, 'stockExchanged', e.target.value)}
+                          />
+                        ) : (
+                          stats.rangeStockExchanged > 0 ? stats.rangeStockExchanged.toLocaleString() : '-'
+                        )}
+                      </td>
+                      <td className="px-1 md:px-3 py-2 text-center text-orange-500 font-bold bg-orange-50/5">
+                        {isEditingWarehouseStock ? (
+                          <input
+                            type="number"
+                            className="w-12 sm:w-16 text-center border border-orange-200 bg-white rounded px-1 py-0.5 text-[10px] sm:text-xs font-bold text-orange-700 focus:outline-none focus:border-orange-400"
+                            value={editedWarehouseData[product.name]?.stockPromo ?? ''}
+                            onChange={(e) => handleWarehouseCellChange(product.name, 'stockPromo', e.target.value)}
+                          />
+                        ) : (
+                          stats.rangeStockPromo > 0 ? stats.rangeStockPromo.toLocaleString() : '-'
+                        )}
+                      </td>
+                      <td className="px-1 md:px-3 py-2 text-center text-slate-800 font-black bg-slate-50/50">
+                        {isEditingWarehouseStock ? (
+                          <input
+                            type="number"
+                            className="w-12 sm:w-16 text-center border border-slate-300 bg-white rounded px-1 py-0.5 text-[10px] sm:text-xs font-black text-slate-800 focus:outline-none focus:border-slate-600"
+                            value={editedWarehouseData[product.name]?.finalStock ?? ''}
+                            onChange={(e) => handleWarehouseCellChange(product.name, 'finalStock', e.target.value)}
+                          />
+                        ) : (
+                          stats.finalStock.toLocaleString()
+                        )}
+                      </td>
                     </tr>
                   );
                 })}
