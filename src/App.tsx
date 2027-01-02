@@ -124,6 +124,9 @@ export default function App() {
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isAIScannerModalOpen, setIsAIScannerModalOpen] = useState(false);
   const [isNavHidden, setIsNavHidden] = useState(false);
+  const [impersonatedUser, setImpersonatedUser] = useState<User | null>(null);
+  const [isSwitchUserModalOpen, setIsSwitchUserModalOpen] = useState(false);
+  const [switchUserSearch, setSwitchUserSearch] = useState('');
   const lastScrollY = useRef(0);
 
   // Initial load
@@ -188,17 +191,69 @@ export default function App() {
     };
   }, []);
 
+  const isActualAdmin = currentUser?.role === 'Admin' || currentUser?.role === 'Server';
+  const effectiveUser = impersonatedUser && isActualAdmin
+    ? (users.find(u => u.id === impersonatedUser.id) || impersonatedUser)
+    : currentUser;
+  const isViewingAsUser = Boolean(impersonatedUser && isActualAdmin);
+
+  const ttyUser = users.find(u => u.username.toUpperCase() === 'TTY');
+  const managedSubUsers = !currentUser
+    ? []
+    : currentUser.role === 'Server'
+      ? users.filter(u => u.id !== currentUser.id)
+      : users.filter(u =>
+          u.role === 'User' && (
+            u.createdBy === currentUser.id ||
+            (!u.createdBy && ttyUser && currentUser.id === ttyUser.id)
+          )
+        );
+
+  const filteredSwitchUsers = managedSubUsers.filter(u => {
+    const q = switchUserSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      u.username.toLowerCase().includes(q) ||
+      (u.phone && u.phone.toLowerCase().includes(q)) ||
+      (u.carPlate && u.carPlate.toLowerCase().includes(q)) ||
+      (u.salesArea && u.salesArea.toLowerCase().includes(q))
+    );
+  });
+
+  const handleSwitchToUser = (targetUser: User) => {
+    if (!isActualAdmin || targetUser.id === currentUser?.id) return;
+    setImpersonatedUser(targetUser);
+    if (targetUser.role === 'Admin') {
+      setActiveAdminView('stockOut');
+    } else {
+      setActiveUserView('Stock Out');
+    }
+    setIsSwitchUserModalOpen(false);
+    setIsUserMenuOpen(false);
+    setSwitchUserSearch('');
+  };
+
+  const handleReturnToAdmin = () => {
+    setImpersonatedUser(null);
+    setIsSwitchUserModalOpen(false);
+    setIsUserMenuOpen(false);
+    setSwitchUserSearch('');
+  };
+
   const handleLogout = () => {
+    setImpersonatedUser(null);
+    setIsSwitchUserModalOpen(false);
+    setIsUserMenuOpen(false);
     setCurrentUser(null);
   };
 
-  // Filter products based on currentUser's Admin parent
+  // Filter products based on effectiveUser's Admin parent
   const getManagedProducts = () => {
-    if (!currentUser) return [];
-    if (currentUser.role === 'Server') {
+    if (!effectiveUser) return [];
+    if (effectiveUser.role === 'Server') {
       return products; // Server sees all products
     }
-    const adminId = currentUser.role === 'Admin' ? currentUser.id : (currentUser.createdBy || 'admin-1');
+    const adminId = effectiveUser.role === 'Admin' ? effectiveUser.id : (effectiveUser.createdBy || 'admin-1');
     return products.filter(p => p.createdBy === adminId || (!p.createdBy && adminId === 'admin-1'));
   };
 
@@ -227,7 +282,7 @@ export default function App() {
     );
   }
 
-  if (!currentUser) {
+  if (!currentUser || !effectiveUser) {
     return <Login users={users} onLogin={setCurrentUser} />;
   }
 
@@ -243,7 +298,7 @@ export default function App() {
         </div>
 
         <div className="flex md:flex-col overflow-x-auto md:overflow-x-visible justify-between md:justify-start flex-nowrap w-full h-[75px] md:h-auto pb-safe-bottom pt-2 md:pt-4 px-3 md:px-4 md:space-y-2 custom-scroll space-x-2 md:space-x-0 shrink-0 border-t md:border-t-0 border-slate-100">
-            {currentUser.role === 'Admin' || currentUser.role === 'Server' ? (
+            {effectiveUser.role === 'Admin' || effectiveUser.role === 'Server' ? (
               <>
                 <button onClick={() => setActiveAdminView('stockOut')} className={`group flex flex-col md:flex-row items-center justify-center md:justify-start w-16 md:w-full h-full md:h-auto md:p-3 md:rounded-2xl transition-all shrink-0 ${activeAdminView === 'stockOut' ? 'text-emerald-600 md:bg-emerald-50' : 'text-slate-400 hover:bg-slate-50'}`}>
                     <div className={`nav-icon p-1.5 md:p-2 rounded-2xl transition transform mb-1 md:mb-0 md:mr-4 shrink-0 ${activeAdminView === 'stockOut' ? 'bg-emerald-100 text-emerald-700 scale-110 md:scale-100' : 'md:scale-100 md:group-hover:scale-110'}`}>
@@ -336,19 +391,39 @@ export default function App() {
             )}
         </div>
         
-        <div className="hidden md:block absolute bottom-0 w-full p-4 border-t border-slate-200/50">
+        <div className="hidden md:block absolute bottom-0 w-full p-4 border-t border-slate-200/50 space-y-2">
+            {isActualAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSwitchUserSearch('');
+                  setIsSwitchUserModalOpen(true);
+                }}
+                className="w-full flex items-center justify-between bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200/70 px-3.5 py-2.5 rounded-2xl text-xs font-black transition active:scale-[0.98] cursor-pointer"
+              >
+                <span className="flex items-center space-x-2">
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                  </svg>
+                  <span>{isViewingAsUser ? 'ប្ដូរ User' : 'ចូលជា User'}</span>
+                </span>
+                <span className="bg-sky-200/70 text-sky-800 px-2 py-0.5 rounded-lg text-[10px] font-black">
+                  {managedSubUsers.length}
+                </span>
+              </button>
+            )}
             <button 
               type="button"
               onClick={() => setIsUserMenuOpen(true)}
               className="w-full text-left bg-slate-50 hover:bg-slate-100/80 active:scale-[0.98] p-4 rounded-2xl border border-slate-100/80 transition-all flex items-center space-x-3 group cursor-pointer"
             >
-                <div className="w-10 h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center font-black text-base shadow-md shadow-emerald-600/20 group-hover:scale-105 transition-transform shrink-0">
-                    {currentUser.username.charAt(0).toUpperCase()}
+                <div className={`w-10 h-10 rounded-full text-white flex items-center justify-center font-black text-base shadow-md group-hover:scale-105 transition-transform shrink-0 ${isViewingAsUser ? 'bg-sky-600 shadow-sky-600/20' : 'bg-emerald-600 shadow-emerald-600/20'}`}>
+                    {effectiveUser.username.charAt(0).toUpperCase()}
                 </div>
                 <div className="min-w-0 flex-1">
-                    <h4 className="text-[10px] text-slate-400 font-bold uppercase tracking-wider leading-none">គណនី</h4>
-                    <h2 className="text-sm font-bold text-slate-700 truncate mt-1 group-hover:text-emerald-600 transition-colors">{currentUser.username}</h2>
-                    <p className="text-[10px] text-slate-500 font-medium mt-0.5">{currentUser.role === 'Server' ? 'ម៉ាស៊ីនមេ (Server)' : currentUser.role === 'Admin' ? 'អ្នកគ្រប់គ្រង ' : 'បុគ្គលិក '}</p>
+                    <h4 className="text-[10px] text-slate-400 font-bold uppercase tracking-wider leading-none">{isViewingAsUser ? 'កំពុងប្រើជា' : 'គណនី'}</h4>
+                    <h2 className="text-sm font-bold text-slate-700 truncate mt-1 group-hover:text-emerald-600 transition-colors">{effectiveUser.username}</h2>
+                    <p className="text-[10px] text-slate-500 font-medium mt-0.5">{effectiveUser.role === 'Server' ? 'ម៉ាស៊ីនមេ (Server)' : effectiveUser.role === 'Admin' ? 'អ្នកគ្រប់គ្រង ' : 'បុគ្គលិក '}</p>
                 </div>
                 <div className="text-slate-400 group-hover:text-emerald-600 transition-colors">
                     <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 transform group-hover:translate-x-0.5 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -361,8 +436,39 @@ export default function App() {
 
       {/* MAIN RIGHT AREA (Header + Content) */}
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-slate-50 order-1 md:order-2 relative">
+          {/* Persistent Banner when Admin is viewing as a User */}
+          {isViewingAsUser && (
+            <div className="bg-sky-600 text-white px-3 md:px-4 py-1.5 flex items-center justify-between gap-2 shrink-0 z-30 shadow-sm">
+              <div className="flex items-center space-x-2 min-w-0">
+                <span className="w-2 h-2 rounded-full bg-amber-300 shrink-0"></span>
+                <span className="text-[11px] sm:text-xs font-bold truncate">
+                  កំពុងប្រើប្រាស់ជា៖ <span className="font-black underline underline-offset-2">{effectiveUser.username}</span>
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSwitchUserSearch('');
+                    setIsSwitchUserModalOpen(true);
+                  }}
+                  className="bg-white/15 hover:bg-white/25 text-white text-[10px] sm:text-xs font-black px-2.5 py-1 rounded-xl transition active:scale-95 cursor-pointer whitespace-nowrap"
+                >
+                  ប្ដូរ User
+                </button>
+                <button
+                  type="button"
+                  onClick={handleReturnToAdmin}
+                  className="bg-white hover:bg-sky-50 text-sky-700 text-[10px] sm:text-xs font-black px-2.5 py-1 rounded-xl shadow-sm transition active:scale-95 cursor-pointer whitespace-nowrap"
+                >
+                  ត្រឡប់ទៅ Admin
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Sleek Mobile Header */}
-          <header className={`md:hidden bg-white/95 backdrop-blur-md border-b border-slate-200/60 px-4 sm:px-5 flex items-center shrink-0 relative z-20 shadow-sm transition-all duration-300 ease-in-out ${
+          <header className={`md:hidden bg-white/95 backdrop-blur-md border-b border-slate-200/60 px-4 sm:px-5 flex items-center justify-between shrink-0 relative z-20 shadow-sm transition-all duration-300 ease-in-out ${
             isHeaderVisible 
               ? 'h-[65px] opacity-100 translate-y-0' 
               : 'h-0 opacity-0 -translate-y-full overflow-hidden border-b-0'
@@ -371,18 +477,34 @@ export default function App() {
                 onClick={() => setIsUserMenuOpen(true)}
                 className="flex items-center space-x-2.5 sm:space-x-3 text-left cursor-pointer group relative z-10 shrink-0"
               >
-                  <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-emerald-100 border border-emerald-200 text-emerald-600 flex items-center justify-center font-black text-xs sm:text-sm shadow-sm transition-transform group-active:scale-95">
-                      {currentUser.username.charAt(0).toUpperCase()}
+                  <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full border flex items-center justify-center font-black text-xs sm:text-sm shadow-sm transition-transform group-active:scale-95 ${isViewingAsUser ? 'bg-sky-100 border-sky-200 text-sky-600' : 'bg-emerald-100 border-emerald-200 text-emerald-600'}`}>
+                      {effectiveUser.username.charAt(0).toUpperCase()}
                   </div>
                   <div className="hidden sm:block">
-                      <h4 className="text-[10px] text-slate-400 font-bold uppercase tracking-wider leading-none">គណនី</h4>
-                      <h2 className="text-sm font-bold text-slate-800 mt-1">{currentUser.username}</h2>
+                      <h4 className="text-[10px] text-slate-400 font-bold uppercase tracking-wider leading-none">{isViewingAsUser ? 'កំពុងប្រើជា' : 'គណនី'}</h4>
+                      <h2 className="text-sm font-bold text-slate-800 mt-1">{effectiveUser.username}</h2>
                   </div>
               </button>
               
               <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none text-center">
                   <h1 className="text-slate-800 font-black text-[14px] sm:text-base whitespace-nowrap">ប្រព័ន្ធ<span className="text-emerald-600">គ្រប់គ្រងទំនិញ</span></h1>
               </div>
+
+              {isActualAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSwitchUserSearch('');
+                    setIsSwitchUserModalOpen(true);
+                  }}
+                  className="relative z-10 flex items-center space-x-1 bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 px-2.5 py-1.5 rounded-xl text-[10px] sm:text-xs font-black transition active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                  </svg>
+                  <span>ចូល User</span>
+                </button>
+              )}
           </header>
 
           <main 
@@ -403,16 +525,16 @@ export default function App() {
           >
             <AnimatePresence mode="wait">
               <motion.div 
-                key={currentUser.role === 'Admin' || currentUser.role === 'Server' ? 'admin' : 'user'}
+                key={`${effectiveUser.id}-${effectiveUser.role}`}
                 initial={{ opacity: 0, y: 10, scale: 0.99 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -10, scale: 0.99 }}
                 transition={{ duration: 0.2, ease: "easeInOut" }}
                 className="w-full h-full flex flex-col min-h-0 overflow-hidden"
               >
-                {currentUser.role === 'Admin' || currentUser.role === 'Server' ? (
+                {effectiveUser.role === 'Admin' || effectiveUser.role === 'Server' ? (
                   <AdminDashboard 
-                    currentUser={currentUser}
+                    currentUser={effectiveUser}
                     users={users} 
                     setUsers={setUsers} 
                     transactions={transactions} 
@@ -421,10 +543,11 @@ export default function App() {
                     activeTab={activeAdminView}
                     isAIScannerModalOpen={isAIScannerModalOpen}
                     setIsAIScannerModalOpen={setIsAIScannerModalOpen}
+                    onSwitchToUser={isActualAdmin ? handleSwitchToUser : undefined}
                   />
                 ) : (
                   <UserDashboard 
-                    currentUser={currentUser} 
+                    currentUser={effectiveUser} 
                     transactions={transactions} 
                     setTransactions={setTransactions} 
                     products={getManagedProducts()}
@@ -449,14 +572,19 @@ export default function App() {
               </svg>
             </button>
             <div className="flex flex-col items-center mb-5">
-                <div className="w-16 h-16 rounded-full bg-emerald-100 border border-emerald-200 text-emerald-600 flex items-center justify-center font-black text-2xl shadow-sm mb-3">
-                    {currentUser.username.charAt(0).toUpperCase()}
+                <div className={`w-16 h-16 rounded-full border flex items-center justify-center font-black text-2xl shadow-sm mb-3 ${isViewingAsUser ? 'bg-sky-100 border-sky-200 text-sky-600' : 'bg-emerald-100 border-emerald-200 text-emerald-600'}`}>
+                    {effectiveUser.username.charAt(0).toUpperCase()}
                 </div>
-                <h3 className="text-lg font-black text-slate-800">{currentUser.username}</h3>
-                <p className="text-xs text-slate-500 font-bold mt-1">តួនាទី៖ {currentUser.role === 'Server' ? 'ម៉ាស៊ីនមេ (Server)' : currentUser.role === 'Admin' ? 'អ្នកគ្រប់គ្រង ' : 'បុគ្គលិក '}</p>
+                <h3 className="text-lg font-black text-slate-800">{effectiveUser.username}</h3>
+                <p className="text-xs text-slate-500 font-bold mt-1">តួនាទី៖ {effectiveUser.role === 'Server' ? 'ម៉ាស៊ីនមេ (Server)' : effectiveUser.role === 'Admin' ? 'អ្នកគ្រប់គ្រង ' : 'បុគ្គលិក '}</p>
+                {isViewingAsUser && (
+                  <p className="text-[10px] text-sky-600 font-bold mt-1 bg-sky-50 px-2.5 py-0.5 rounded-full border border-sky-100">
+                    ចូលប្រើដោយ៖ {currentUser.username}
+                  </p>
+                )}
             </div>
             
-            {(currentUser.role === 'Admin' || currentUser.role === 'Server') && (
+            {isActualAdmin && !isViewingAsUser && (
               <div className="space-y-2 mb-5 border-t border-b border-slate-100 py-3.5 w-full">
                 <p className="text-[10px] font-black text-slate-400 mb-2 uppercase tracking-wider px-2">ការគ្រប់គ្រងប្រព័ន្ធ</p>
                 
@@ -572,10 +700,57 @@ export default function App() {
                   </div>
                   <span className="text-xs font-black">បញ្ចូលឯកសារ (AI)</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsUserMenuOpen(false);
+                    setSwitchUserSearch('');
+                    setIsSwitchUserModalOpen(true);
+                  }}
+                  className="w-full flex items-center justify-between p-2.5 rounded-2xl transition-all cursor-pointer text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-100"
+                >
+                  <span className="flex items-center">
+                    <span className="p-1.5 rounded-xl mr-3 bg-indigo-100 text-indigo-700">
+                      <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                      </svg>
+                    </span>
+                    <span className="text-xs font-black">ចូលប្រើជា User</span>
+                  </span>
+                  <span className="bg-indigo-200/70 text-indigo-800 px-2 py-0.5 rounded-lg text-[10px] font-black">{managedSubUsers.length}</span>
+                </button>
               </div>
             )}
 
             <div className="space-y-2.5">
+              {isActualAdmin && isViewingAsUser && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleReturnToAdmin}
+                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white p-3 rounded-2xl text-xs font-black transition active:scale-95 flex items-center justify-center space-x-2 cursor-pointer shadow-md shadow-emerald-600/20"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                    </svg>
+                    <span>ត្រឡប់ទៅ Admin ({currentUser.username})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsUserMenuOpen(false);
+                      setSwitchUserSearch('');
+                      setIsSwitchUserModalOpen(true);
+                    }}
+                    className="w-full bg-sky-50 hover:bg-sky-100 text-sky-700 p-3 rounded-2xl text-xs font-black transition active:scale-95 flex items-center justify-center space-x-2 cursor-pointer border border-sky-100"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                    </svg>
+                    <span>ប្ដូរទៅ User ផ្សេង</span>
+                  </button>
+                </>
+              )}
               <button 
                 type="button"
                 onClick={handleLogout} 
@@ -590,6 +765,128 @@ export default function App() {
                 className="w-full hover:bg-slate-50 border border-slate-200 text-slate-500 font-bold text-xs py-3 rounded-2xl transition active:scale-95 cursor-pointer"
               >
                 បិទផ្ទាំងនេះ (Close)
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Switch User Modal (Admin/Server only - instant access without login) */}
+      {isSwitchUserModalOpen && isActualAdmin && createPortal(
+        <div
+          className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-[70] animate-in fade-in duration-200"
+          onClick={() => setIsSwitchUserModalOpen(false)}
+        >
+          <div
+            className="bg-white rounded-[28px] w-full max-w-md max-h-[85vh] shadow-2xl overflow-hidden flex flex-col border border-slate-100 animate-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between shrink-0">
+              <div>
+                <h3 className="text-base sm:text-lg font-black text-slate-800">ជ្រើសរើស User ដើម្បីចូលប្រើ</h3>
+                <p className="text-[11px] text-slate-500 font-medium mt-0.5">
+                  ចុចលើឈ្មោះដើម្បីចូលប្រើដោយមិនចាំបាច់ Login ({managedSubUsers.length})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsSwitchUserModalOpen(false)}
+                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full transition cursor-pointer"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                  <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
+                </svg>
+              </button>
+            </div>
+
+            {managedSubUsers.length > 0 && (
+              <div className="px-5 pt-4 pb-2 shrink-0">
+                <input
+                  type="text"
+                  value={switchUserSearch}
+                  onChange={(e) => setSwitchUserSearch(e.target.value)}
+                  placeholder="ស្វែងរកឈ្មោះ លេខទូរសព្ទ ឬផ្លាកលេខឡាន..."
+                  className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-bold text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition"
+                />
+              </div>
+            )}
+
+            <div className="flex-1 overflow-y-auto custom-scroll p-4 space-y-2">
+              {filteredSwitchUsers.length === 0 ? (
+                <div className="text-center py-10 text-slate-400 text-xs font-bold">
+                  {managedSubUsers.length === 0
+                    ? 'មិនទាន់មាន User ស្ថិតក្រោមគណនីរបស់អ្នកទេ'
+                    : 'រកមិនឃើញ User ដែលត្រូវនឹងការស្វែងរកទេ'}
+                </div>
+              ) : (
+                filteredSwitchUsers.map(u => {
+                  const isActive = isViewingAsUser && effectiveUser.id === u.id;
+                  const metaParts = [u.phone, u.carPlate, u.salesArea].filter(Boolean);
+                  return (
+                    <button
+                      key={u.id}
+                      type="button"
+                      onClick={() => handleSwitchToUser(u)}
+                      className={`w-full flex items-center justify-between p-3 rounded-2xl border transition active:scale-[0.98] cursor-pointer text-left ${
+                        isActive
+                          ? 'bg-sky-50 border-sky-300 text-sky-900 shadow-sm'
+                          : 'bg-white hover:bg-slate-50 border-slate-100 hover:border-sky-200 text-slate-800'
+                      }`}
+                    >
+                      <div className="flex items-center space-x-3 min-w-0">
+                        <div className={`w-10 h-10 rounded-full flex items-center justify-center font-black text-sm shrink-0 ${
+                          isActive
+                            ? 'bg-sky-600 text-white'
+                            : u.role === 'Admin'
+                              ? 'bg-amber-100 text-amber-700'
+                              : 'bg-emerald-100 text-emerald-700'
+                        }`}>
+                          {u.username.charAt(0).toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-black truncate">{u.username}</span>
+                            {currentUser.role === 'Server' && (
+                              <span className={`px-1.5 py-0.5 rounded-md text-[9px] font-black shrink-0 ${
+                                u.role === 'Admin' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'
+                              }`}>
+                                {u.role === 'Admin' ? 'Admin' : 'User'}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-500 font-medium truncate">
+                            {metaParts.length > 0 ? metaParts.join(' • ') : 'គណនីបុគ្គលិកលក់'}
+                          </p>
+                        </div>
+                      </div>
+                      <span className={`text-[10px] font-black px-2.5 py-1 rounded-xl shrink-0 ml-2 ${
+                        isActive ? 'bg-sky-200 text-sky-800' : 'bg-slate-100 text-slate-600'
+                      }`}>
+                        {isActive ? 'កំពុងប្រើ' : 'ចូលប្រើ'}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="p-4 border-t border-slate-100 bg-slate-50/50 flex gap-2 shrink-0">
+              {isViewingAsUser && (
+                <button
+                  type="button"
+                  onClick={handleReturnToAdmin}
+                  className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs py-3 rounded-2xl transition active:scale-95 cursor-pointer"
+                >
+                  ត្រឡប់ទៅ Admin
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setIsSwitchUserModalOpen(false)}
+                className="flex-1 bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 font-bold text-xs py-3 rounded-2xl transition active:scale-95 cursor-pointer"
+              >
+                បិទ
               </button>
             </div>
           </div>

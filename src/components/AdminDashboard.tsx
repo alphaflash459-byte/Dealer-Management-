@@ -115,6 +115,7 @@ interface AdminDashboardProps {
   activeTab: 'dashboard' | 'users' | 'products' | 'transactions' | 'stockOrders' | 'stockOut' | 'stockSold' | 'stockReturn' | 'warehouse';
   isAIScannerModalOpen: boolean;
   setIsAIScannerModalOpen: (val: boolean) => void;
+  onSwitchToUser?: (user: User) => void;
 }
 
 
@@ -219,7 +220,7 @@ const DEFAULT_EXPORT_PRODUCTS = [
   { khmerName: "ភេសជ្ជៈអិចប្រេសកំប៉ុង អត់រង្វាន់", code: "EXP330 ORD" }
 ];
 
-export default function AdminDashboard({ currentUser, users, setUsers, transactions, products, stockOrders, activeTab, isAIScannerModalOpen, setIsAIScannerModalOpen }: AdminDashboardProps) {
+export default function AdminDashboard({ currentUser, users, setUsers, transactions, products, stockOrders, activeTab, isAIScannerModalOpen, setIsAIScannerModalOpen, onSwitchToUser }: AdminDashboardProps) {
   const systemExportProducts = products.map(p => ({ khmerName: p.fullName || p.name, code: p.name }));
 
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
@@ -5717,6 +5718,9 @@ const handleExportSelectedUserStockExcel = async (customProductsList?: {khmerNam
                     <th className="px-2 md:px-4 py-2.5 border-b border-slate-100">លេខទូរសព្ទ</th>
                     <th className="px-2 md:px-4 py-2.5 border-b border-slate-100">ផ្លាកលេខឡាន</th>
                     <th className="px-2 md:px-4 py-2.5 border-b border-slate-100">តំបន់លក់</th>
+                    {onSwitchToUser && (
+                      <th className="px-2 md:px-4 py-2.5 border-b border-slate-100 text-center">ចូលប្រើ</th>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50 text-[10px] sm:text-xs md:text-sm">
@@ -5736,11 +5740,29 @@ const handleExportSelectedUserStockExcel = async (customProductsList?: {khmerNam
                       <td className="px-2 md:px-4 py-2 text-slate-600">{user.phone || '-'}</td>
                       <td className="px-2 md:px-4 py-2 text-slate-600">{user.carPlate || '-'}</td>
                       <td className="px-2 md:px-4 py-2 text-slate-600">{user.salesArea || '-'}</td>
+                      {onSwitchToUser && (
+                        <td className="px-2 md:px-4 py-2 text-center" onClick={(e) => e.stopPropagation()}>
+                          {user.id !== currentUser.id && (currentUser.role === 'Server' || user.role === 'User') ? (
+                            <button
+                              type="button"
+                              onClick={() => onSwitchToUser(user)}
+                              className="inline-flex items-center space-x-1 bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 px-2.5 py-1 rounded-xl text-[10px] sm:text-xs font-black transition active:scale-95 cursor-pointer whitespace-nowrap"
+                            >
+                              <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" />
+                              </svg>
+                              <span>ចូលប្រើ</span>
+                            </button>
+                          ) : (
+                            <span className="text-slate-300 text-xs">-</span>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   ))}
                   {managedUsers.length === 0 && (
                     <tr>
-                      <td colSpan={6} className="px-6 py-12 text-center text-slate-400 font-medium">គ្មានទិន្នន័យ</td>
+                      <td colSpan={onSwitchToUser ? 7 : 6} className="px-6 py-12 text-center text-slate-400 font-medium">គ្មានទិន្នន័យ</td>
                     </tr>
                   )}
                 </tbody>
@@ -8798,6 +8820,22 @@ const handleExportSelectedUserStockExcel = async (customProductsList?: {khmerNam
                       <span>បង្ហាញគណនីបុគ្គលិក ({users.filter(u => u.createdBy === selectedUserDetail.id).length})</span>
                     </button>
                   )}
+                  {onSwitchToUser && selectedUserDetail.id !== currentUser.id && (currentUser.role === 'Server' || selectedUserDetail.role === 'User') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = selectedUserDetail;
+                        setSelectedUserDetail(null);
+                        onSwitchToUser(target);
+                      }}
+                      className="w-full mt-3 bg-sky-600 hover:bg-sky-700 text-white font-black text-xs py-3.5 rounded-2xl transition active:scale-[0.98] cursor-pointer flex items-center justify-center space-x-2 shadow-md shadow-sky-600/20"
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" />
+                      </svg>
+                      <span>ចូលប្រើជា {selectedUserDetail.username} (មិនបាច់ Login)</span>
+                    </button>
+                  )}
                 </div>
 
                   <div className="flex gap-3 pt-4 border-t border-slate-100">
@@ -8869,6 +8907,7 @@ const handleExportSelectedUserStockExcel = async (customProductsList?: {khmerNam
                       <th className="py-2 px-3">ផ្លាកលេខឡាន</th>
                       <th className="py-2 px-3">តំបន់លក់</th>
                       <th className="py-2 px-3 text-right">តួនាទី</th>
+                      {onSwitchToUser && <th className="py-2 px-3 text-center">ចូលប្រើ</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-50">
@@ -8884,6 +8923,21 @@ const handleExportSelectedUserStockExcel = async (customProductsList?: {khmerNam
                             {u.role === 'Admin' ? 'Admin' : 'User'}
                           </span>
                         </td>
+                        {onSwitchToUser && (
+                          <td className="py-2.5 px-3 text-center">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowAdminUsersList(false);
+                                setSelectedUserDetail(null);
+                                onSwitchToUser(u);
+                              }}
+                              className="bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 px-2.5 py-1 rounded-xl text-[10px] font-black transition cursor-pointer whitespace-nowrap"
+                            >
+                              ចូលប្រើ
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
